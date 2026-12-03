@@ -1,0 +1,97 @@
+---
+title: "Rate limiting"
+description: "How Hanko limits authentication attempts to protect against brute-force and abuse."
+---
+
+Hanko applies rate limits to the authentication operations that can be brute-forced or abused to send emails: password logins, sending email passcodes, TOTP code checks, and token exchanges. In addition, every email passcode becomes invalid after a small number of wrong entries.
+
+The values on this page are the defaults. Hanko Cloud uses these defaults. If you self-host Hanko, you can change them in the [configuration](#configuration-self-hosted).
+
+## Limits
+
+| Operation | Limit | Counted per |
+|---|---|---|
+| Password login | 5 attempts per minute | IP address **and** login identifier (email address or username) |
+| Sending an email passcode (initial send and resend) | 3 passcodes per minute | IP address **and** email address |
+| Entering a TOTP code (authenticator app, during login) | 3 attempts per minute | IP address **and** user account |
+| Exchanging a one-time token (returning from a third-party/SSO login) | 3 attempts per minute | IP address |
+
+### How the time window works
+
+Limits use a **fixed time window** of one minute. When a new window starts, the full number of attempts is available again. It does not slide with each request.
+
+As a result, a user can make up to twice the limit in a short burst that spans a window boundary. For example, with password logins someone may make 5 attempts at the end of one window and 5 more at the start of the next before being rate limited.
+
+### Counting per IP address and account
+
+Except for the token exchange, every limit is counted for the **combination** of the client's IP address and the account or email address the request targets. This means:
+
+- One user hitting a limit does not affect other users on the same network.
+- Repeated attempts against one account from one IP address are slowed down.
+
+## Email passcodes
+
+In addition to the limit on sending passcodes, each passcode is protected on its own:
+
+- A passcode becomes **permanently invalid after 3 wrong entries**. The user then has to request a new one, which counts toward the sending limit above.
+- A passcode **expires after 5 minutes** (configurable via `email.passcode_ttl`).
+- A passcode can be used only once.
+
+Entering a passcode is therefore not rate limited separately: an attacker can make at most 3 guesses per passcode, and at most 3 passcodes can be requested per minute.
+
+## TOTP codes
+
+Besides the rate limit, a TOTP code that has already been used to sign in is rejected, even while it is still valid. This prevents replaying an intercepted code.
+
+## No account lockout
+
+Hanko does **not** lock accounts after failed attempts. Once the time window has passed, the user can try again.
+
+This is intentional. A lockout that triggers after a number of failed attempts lets anyone lock a legitimate user out of their account just by knowing their email address or username. Rate limiting per IP address and account slows down guessing without giving third parties that power.
+
+Failed logins are recorded in the audit logs, which you can retrieve via the [Admin API](/api-reference/admin/audit-logs/get-a-list-of-audit-logs) to monitor for unusual activity.
+
+## What happens when a limit is reached
+
+When a limit is reached, the Flow API responds with HTTP status `429 Too Many Requests` and the error code `rate_limit_exceeded`. The response payload tells the client how long to wait, in seconds:
+
+- `retry_after` for password logins, TOTP codes and token exchanges
+- `resend_after` for sending email passcodes
+
+Hanko Elements show a matching message to the user. If you build your own UI on the Flow API, use these values to tell the user when they can try again.
+
+## Configuration (self-hosted)
+
+If you self-host Hanko, rate limiting is configured in the `rate_limiter` section of the configuration file:
+
+```yaml
+rate_limiter:
+  enabled: true        # default: true
+  store: in_memory     # in_memory or redis
+  redis_config:        # required if store is redis
+    address: "redis:6379"
+    password: ""
+  password_limits:
+    tokens: 5
+    interval: 1m
+  passcode_limits:
+    tokens: 3
+    interval: 1m
+  otp_limits:
+    tokens: 3
+    interval: 1m
+  token_limits:
+    tokens: 3
+    interval: 1m
+```
+
+- `tokens` is the number of allowed operations per `interval`.
+- `interval` is a duration such as `30s`, `1m` or `1h`.
+
+<Warning>
+If you run more than one Hanko instance, use the `redis` store. With `in_memory`, each instance counts on its own, so the effective limit is multiplied by the number of instances.
+</Warning>
+
+<Warning>
+Limits are counted per client IP address. If Hanko runs behind a reverse proxy or load balancer, set `server.ip.extractor` (to `x_forwarded_for` or `x_real_ip`) and list your proxies in `server.ip.trusted_proxies`, so that Hanko sees the real client IP. Otherwise all users share the proxy's IP address and hit the limits together. Only trust your own proxies, never public IP ranges.
+</Warning>

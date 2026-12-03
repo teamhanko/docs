@@ -125,6 +125,7 @@
               },
               "guides/custom-domain/custom-domain",
               "guides/session-management",
+              "guides/rate-limiting",
               {
                 "group": "Migrations",
                 "pages": [
