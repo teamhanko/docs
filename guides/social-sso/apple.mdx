@@ -228,6 +228,33 @@ Whether you choose to use the pre-designed UI from the `@teamhanko/hanko-element
 </Steps>
 
 
+## How Hanko fills a user's name profile fields
+
+Apple shares the user's name only once: when a user authorizes your app for the first time, Apple
+sends their first and last name (as entered on Apple's consent screen) along with the
+authorization. The name is not part of Apple's ID token, and later sign-ins don't include it.
+
+Since Hanko vX.Y.Z (Hanko Cloud: since YYYY-MM-DD), Hanko stores the name from that first
+authorization in the user's [standard profile fields](/guides/user-data/attribute-mapping)
+`Given name` and `Family name`, and both joined in `Name`. Later sign-ins keep them. The fields are
+then available like for any other provider, e.g. in the Admin API's user data and in session JWT
+templates (`.User.GivenName`, `.User.FamilyName`, `.User.Name`).
+
+<Note>
+
+Because Apple sends the name only on the first authorization, Hanko can't obtain it for users who
+first signed in with Apple before Hanko vX.Y.Z (Hanko Cloud: before YYYY-MM-DD).
+
+Users who already authorized another app of the same Apple developer team (e.g. a second Hanko
+project, or your own app using the same team) may not receive the name either, as Apple scopes
+Sign in with Apple to the developer team.
+
+A user can make Apple send the name again by removing your app under "Sign in with Apple" in their
+Apple account settings and signing in again.
+
+</Note>
+
+
 ## On using Apple's private email relay service
 
 Sign in with Apple gives allows users to

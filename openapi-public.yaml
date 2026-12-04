@@ -298,7 +298,10 @@ paths:
                 $ref: '#/components/schemas/CookieSession'
     post:
       summary: Third party provider form callback
-      description: Forward provider form parameters to the GET callback as query parameters.
+      description: |
+        Callback for providers that return their result as a form POST (`response_mode=form_post`). Among the
+        built-in providers this is only Sign in with Apple. Forwards the form parameters to the GET callback as
+        query parameters, except `user`: the name it contains is carried over in the encrypted `state` instead.
       operationId: thirdPartyCallbackPost
       security: []
       tags:
@@ -319,11 +322,19 @@ paths:
                   type: string
                 error_description:
                   type: string
+                user:
+                  type: string
+                  description: |
+                    Sign in with Apple only: JSON with the user's name (and email), sent by Apple only on the user's
+                    first authorization of the app. Not forwarded to the GET callback.
               additionalProperties:
                 type: string
       responses:
         '303':
-          description: Redirect to /thirdparty/callback with the form parameters encoded in the query string.
+          description: |
+            Redirect to /thirdparty/callback with the form parameters encoded in the query string. Sign in with
+            Apple's `user` parameter is not forwarded; for Apple, `state` is replaced by a re-encrypted state that
+            carries the user's name.
           headers:
             Location:
               schema:
